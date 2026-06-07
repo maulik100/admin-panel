@@ -8,6 +8,7 @@ import Gallery from './pages/Gallery';
 import Timings from './pages/Timings';
 import Config from './pages/Config';
 import Users from './pages/Users';
+import Sponsors from './pages/Sponsors';
 import AuditLogs from './pages/AuditLogs';
 import Layout from './components/Layout';
 import { setLogoutCallback, clearTokens, hasValidSession, authApi, getSessionToken } from './services/api';
@@ -45,6 +46,7 @@ export default function App() {
           <Route path="/timings" element={<Timings />} />
           <Route path="/config" element={<Config />} />
           <Route path="/users" element={<Users />} />
+          <Route path="/sponsors" element={<Sponsors />} />
           <Route path="/audit" element={<AuditLogs />} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>

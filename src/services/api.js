@@ -182,4 +182,19 @@ export const auditApi = {
   getStats: (days = 7) => api.get(`/admin/audit-stats?days=${days}`),
 };
 
+export const sponsorsApi = {
+  list:          (page = 0, size = 10, sortBy = 'createdAt', sortDirection = 'DESC') =>
+                   api.get(`/sponsors/admin/list?page=${page}&size=${size}&sortBy=${sortBy}&sortDirection=${sortDirection}`),
+  getById:       (id) => api.get(`/sponsors/admin/${id}`),
+  create:        (data) => api.post('/sponsors/admin/create', data),
+  update:        (id, data) => api.put(`/sponsors/admin/update/${id}`, data),
+  delete:        (id) => api.delete(`/sponsors/admin/delete/${id}`),
+  getByStatus:   (status, page = 0, size = 10) => api.get(`/sponsors/admin/status/${status}?page=${page}&size=${size}`),
+  updateStatus:  (id, status) => api.patch(`/sponsors/admin/status/${id}?status=${status}`),
+  preview:       (id) => api.get(`/sponsors/admin/preview/${id}`),
+  search:        (filter) => api.post('/sponsors/admin/search', filter),
+  upcoming:      () => api.get('/sponsors/admin/upcoming'),
+  expired:       () => api.get('/sponsors/admin/expired'),
+};
+
 export default api;

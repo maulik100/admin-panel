@@ -13,6 +13,7 @@ export default function Layout({ children, onLogout }) {
         <NavLink to="/timings">🕐 Temple Timings</NavLink>
         <NavLink to="/config">⚙️ Configuration</NavLink>
         <NavLink to="/users">👥 Users</NavLink>
+        <NavLink to="/sponsors">🎯 Sponsors</NavLink>
         <NavLink to="/audit">📋 Audit Trail</NavLink>
         <a href="#" onClick={onLogout} style={{marginTop:'auto', borderTop:'1px solid #283593', paddingTop:'12px'}}>🚪 Logout</a>
       </nav>
