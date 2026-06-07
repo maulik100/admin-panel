@@ -1,5 +1,7 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { sponsorsApi } from '../services/api';
+
+const API_BASE = import.meta.env.VITE_API_BASE || 'http://localhost:8080/api';
 
 const STATUS_COLORS = {
   ACTIVE:    { bg: '#e8f5e9', color: '#2e7d32', label: '🟢 Active' },
@@ -12,10 +14,9 @@ const STATUS_COLORS = {
 const TABS = ['ALL', 'UPCOMING', 'ACTIVE', 'EXPIRED', 'INACTIVE', 'CANCELLED'];
 
 const EMPTY_FORM = {
-  title: '', description: '', mediaType: 'IMAGE', mediaLink: '',
-  thumbnailLink: '', redirectUrl: '', displayStartDateTime: '',
-  displayEndDateTime: '', priorityOrder: 0, displaySequence: 0,
-  sponsorStatus: 'UPCOMING', remarks: '',
+  title: '', description: '', mediaType: 'IMAGE', redirectUrl: '',
+  displayStartDateTime: '', displayEndDateTime: '',
+  priorityOrder: 0, displaySequence: 0, sponsorStatus: 'UPCOMING', remarks: '',
 };
 
 export default function Sponsors() {
@@ -27,8 +28,14 @@ export default function Sponsors() {
   const [loading, setLoading] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [editing, setEditing] = useState(null);
+  const [mediaFile, setMediaFile] = useState(null);
+  const [thumbnailFile, setThumbnailFile] = useState(null);
+  const [mediaPreview, setMediaPreview] = useState(null);
+  const [thumbPreview, setThumbPreview] = useState(null);
   const [preview, setPreview] = useState(null);
   const [formError, setFormError] = useState('');
+  const mediaInputRef = useRef();
+  const thumbInputRef = useRef();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -51,29 +58,67 @@ export default function Sponsors() {
   useEffect(() => { load(); }, [load]);
   useEffect(() => { setPage(0); }, [tab, search]);
 
+  const handleMediaChange = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    setMediaFile(file);
+    setMediaPreview(URL.createObjectURL(file));
+  };
+
+  const handleThumbChange = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    setThumbnailFile(file);
+    setThumbPreview(URL.createObjectURL(file));
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setFormError('');
+
+    if (!editing && !mediaFile) {
+      setFormError('Please select a media file to upload');
+      return;
+    }
     if (new Date(form.displayEndDateTime) <= new Date(form.displayStartDateTime)) {
       setFormError('End date/time must be after start date/time');
       return;
     }
+
     try {
-      const payload = {
+      const dataPayload = {
         ...form,
         priorityOrder: parseInt(form.priorityOrder) || 0,
         displaySequence: parseInt(form.displaySequence) || 0,
         displayStartDateTime: form.displayStartDateTime ? form.displayStartDateTime + ':00' : null,
         displayEndDateTime: form.displayEndDateTime ? form.displayEndDateTime + ':00' : null,
       };
-      if (editing) await sponsorsApi.update(editing, payload);
-      else await sponsorsApi.create(payload);
-      setForm(EMPTY_FORM);
-      setEditing(null);
+
+      const formData = new FormData();
+      formData.append('data', JSON.stringify(dataPayload));
+      if (mediaFile) formData.append('media', mediaFile);
+      if (thumbnailFile) formData.append('thumbnail', thumbnailFile);
+
+      if (editing) await sponsorsApi.update(editing, formData);
+      else await sponsorsApi.create(formData);
+
+      resetForm();
       load();
     } catch (err) {
-      setFormError(err.response?.data?.message || 'An error occurred');
+      setFormError(err.response?.data?.message || 'An error occurred. Please try again.');
     }
+  };
+
+  const resetForm = () => {
+    setForm(EMPTY_FORM);
+    setEditing(null);
+    setMediaFile(null);
+    setThumbnailFile(null);
+    setMediaPreview(null);
+    setThumbPreview(null);
+    setFormError('');
+    if (mediaInputRef.current) mediaInputRef.current.value = '';
+    if (thumbInputRef.current) thumbInputRef.current.value = '';
   };
 
   const handleEdit = async (id) => {
@@ -84,8 +129,6 @@ export default function Sponsors() {
       title: s.title || '',
       description: s.description || '',
       mediaType: s.mediaType || 'IMAGE',
-      mediaLink: s.mediaLink || '',
-      thumbnailLink: s.thumbnailLink || '',
       redirectUrl: s.redirectUrl || '',
       displayStartDateTime: s.displayStartDateTime?.slice(0, 16) || '',
       displayEndDateTime: s.displayEndDateTime?.slice(0, 16) || '',
@@ -94,6 +137,11 @@ export default function Sponsors() {
       sponsorStatus: s.sponsorStatus || 'UPCOMING',
       remarks: s.remarks || '',
     });
+    // Show existing media as preview
+    setMediaPreview(s.mediaUrl ? API_BASE.replace('/api', '') + s.mediaUrl : null);
+    setThumbPreview(s.thumbnailUrl ? API_BASE.replace('/api', '') + s.thumbnailUrl : null);
+    setMediaFile(null);
+    setThumbnailFile(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -114,6 +162,7 @@ export default function Sponsors() {
   };
 
   const fmtDt = (dt) => dt ? new Date(dt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '-';
+  const fullUrl = (url) => url ? API_BASE.replace('/api', '') + url : null;
 
   return (
     <div>
@@ -122,7 +171,11 @@ export default function Sponsors() {
       {/* Add / Edit Form */}
       <div className="card" style={{ borderLeft: '4px solid #6a1b9a', marginBottom: 20 }}>
         <h3 style={{ color: '#6a1b9a', marginBottom: 14 }}>{editing ? '✏️ Edit Sponsor' : '➕ Add New Sponsor'}</h3>
-        {formError && <div style={{ background: '#ffebee', color: '#c62828', padding: '8px 12px', borderRadius: 6, marginBottom: 12, fontSize: 13 }}>{formError}</div>}
+        {formError && (
+          <div style={{ background: '#ffebee', color: '#c62828', padding: '8px 12px', borderRadius: 6, marginBottom: 12, fontSize: 13 }}>
+            {formError}
+          </div>
+        )}
         <form onSubmit={handleSubmit}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div className="form-group">
@@ -143,14 +196,29 @@ export default function Sponsors() {
             <textarea rows={2} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} placeholder="Optional description" />
           </div>
 
+          {/* File Uploads */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div className="form-group">
-              <label>Google Drive Media Link *</label>
-              <input value={form.mediaLink} onChange={e => setForm({ ...form, mediaLink: e.target.value })} required placeholder="https://drive.google.com/file/d/..." />
+              <label>Media File {!editing && '*'} {editing && <span style={{ color: '#888', fontSize: 11 }}>(leave empty to keep current)</span>}</label>
+              <input ref={mediaInputRef} type="file"
+                accept={form.mediaType === 'VIDEO' ? 'video/mp4,video/webm,video/ogg' : 'image/jpeg,image/png,image/webp,image/gif'}
+                onChange={handleMediaChange}
+                required={!editing} />
+              {mediaPreview && (
+                <div style={{ marginTop: 8 }}>
+                  {form.mediaType === 'IMAGE'
+                    ? <img src={mediaPreview} alt="preview" style={{ height: 80, borderRadius: 6, objectFit: 'cover' }} />
+                    : <video src={mediaPreview} style={{ height: 80, borderRadius: 6 }} controls />
+                  }
+                </div>
+              )}
             </div>
             <div className="form-group">
-              <label>Thumbnail Link (optional)</label>
-              <input value={form.thumbnailLink} onChange={e => setForm({ ...form, thumbnailLink: e.target.value })} placeholder="https://drive.google.com/file/d/..." />
+              <label>Thumbnail (optional) {editing && <span style={{ color: '#888', fontSize: 11 }}>(leave empty to keep current)</span>}</label>
+              <input ref={thumbInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={handleThumbChange} />
+              {thumbPreview && (
+                <img src={thumbPreview} alt="thumb" style={{ marginTop: 8, height: 60, borderRadius: 6, objectFit: 'cover' }} />
+              )}
             </div>
           </div>
 
@@ -187,7 +255,7 @@ export default function Sponsors() {
 
           <div style={{ display: 'flex', gap: 10 }}>
             <button className="btn-primary" type="submit">{editing ? 'Update Sponsor' : 'Create Sponsor'}</button>
-            {editing && <button type="button" onClick={() => { setEditing(null); setForm(EMPTY_FORM); setFormError(''); }}>Cancel</button>}
+            {editing && <button type="button" onClick={resetForm}>Cancel</button>}
           </div>
         </form>
       </div>
@@ -217,15 +285,8 @@ export default function Sponsors() {
           <table>
             <thead>
               <tr>
-                <th>Preview</th>
-                <th>Title</th>
-                <th>Type</th>
-                <th>Status</th>
-                <th>Start</th>
-                <th>End</th>
-                <th>Priority</th>
-                <th>Clicks</th>
-                <th>Actions</th>
+                <th>Preview</th><th>Title</th><th>Type</th><th>Status</th>
+                <th>Start</th><th>End</th><th>Priority</th><th>Clicks</th><th>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -234,8 +295,8 @@ export default function Sponsors() {
                 return (
                   <tr key={s.id}>
                     <td>
-                      {s.mediaType === 'IMAGE' ? (
-                        <img src={s.mediaPreviewUrl || s.thumbnailPreviewUrl} alt="preview"
+                      {s.mediaType === 'IMAGE' && s.mediaUrl ? (
+                        <img src={fullUrl(s.mediaUrl)} alt="preview"
                           style={{ width: 60, height: 40, objectFit: 'cover', borderRadius: 4, background: '#eee' }}
                           onError={e => { e.target.style.display = 'none'; }} />
                       ) : (
@@ -247,9 +308,7 @@ export default function Sponsors() {
                       {s.description && <div style={{ fontSize: 11, color: '#888', marginTop: 2 }}>{s.description.substring(0, 50)}{s.description.length > 50 ? '...' : ''}</div>}
                     </td>
                     <td><span className="badge">{s.mediaType === 'IMAGE' ? '🖼️ Image' : '🎬 Video'}</span></td>
-                    <td>
-                      <span className="badge" style={{ background: sc.bg, color: sc.color }}>{sc.label}</span>
-                    </td>
+                    <td><span className="badge" style={{ background: sc.bg, color: sc.color }}>{sc.label}</span></td>
                     <td style={{ fontSize: 12 }}>{fmtDt(s.displayStartDateTime)}</td>
                     <td style={{ fontSize: 12 }}>{fmtDt(s.displayEndDateTime)}</td>
                     <td style={{ textAlign: 'center' }}>{s.priorityOrder}</td>
@@ -293,11 +352,10 @@ export default function Sponsors() {
               <button onClick={() => setPreview(null)} style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer' }}>✕</button>
             </div>
             {preview.mediaType === 'IMAGE' ? (
-              <img src={preview.mediaPreviewUrl} alt={preview.title}
+              <img src={fullUrl(preview.mediaUrl)} alt={preview.title}
                 style={{ width: '100%', borderRadius: 8, maxHeight: 280, objectFit: 'contain', background: '#f5f5f5' }} />
             ) : (
-              <iframe src={preview.mediaPreviewUrl} title={preview.title}
-                style={{ width: '100%', height: 260, border: 'none', borderRadius: 8 }} allow="autoplay" />
+              <video src={fullUrl(preview.mediaUrl)} controls style={{ width: '100%', borderRadius: 8, maxHeight: 280 }} />
             )}
             {preview.description && <p style={{ marginTop: 12, color: '#555', fontSize: 14 }}>{preview.description}</p>}
             {preview.redirectUrl && (
